@@ -2,7 +2,7 @@
 
 This project routes an ADK workload through a Google Cloud Agent Gateway to a small MCP service. It combines identity-based egress control with content inspection and data de-identification.
 
-## Prepare an isolated project
+## 1. Prepare an isolated project
 
 Use a dedicated, billing-enabled Google Cloud development project in an organization with Agent Gateway availability. This workflow changes IAM, enables APIs, deploys billable infrastructure and uses a project-level Model Armor setting. Use an empty project with the required administrative permissions. The sample handles synthetic data only.
 
@@ -26,7 +26,7 @@ Run `bash scripts/02-network.sh`. Terraform creates a custom VPC, one regional s
 
 Run `bash scripts/deploy-tool.sh` and then `bash scripts/deploy-agent.sh`. The first command deploys the example to Cloud Run and registers a JSON-RPC MCP interface with [three typed capabilities](config/tools.json). The second deploys a federated workload and attaches the regional gateway. The runtime registers an HTTP JSON endpoint with no separate agent card.
 
-[The registry client](scripts/registry.py) preserves the package descriptor when present, waits for the operation and compares the live gateway settings and service schemas to the intended values. The two runtime compatibility flags apply to this isolated gateway example. Review the authentication model before using those settings elsewhere.
+[The registry client](scripts/registry.py) preserves the package descriptor when present, waits for the operation and compares the live gateway settings and service schemas to the intended values. The two runtime compatibility flags apply to this isolated gateway example. Review the authentication model before using those settings elsewhere. The image build uses the committed agent directory from Git. Commit any local agent edits before deploying.
 
 The sample Cloud Run origin permits unauthenticated requests as part of this exercise. The gateway controls requests from the attached workload. This arrangement does not establish that every client must use the gateway. A production deployment would also need independently verified origin access restrictions.
 
@@ -37,7 +37,9 @@ Consult the Google Cloud guides for [MCP registration](https://docs.cloud.google
 #### Test both packages before deployment
 
 ```bash
-# Start in the repository root with Python 3.12, uv and the environment loaded.
+# Start at the repository root with Python 3.12, uv and the environment loaded.
+export GOOGLE_CLOUD_PROJECT="$PROJECT_ID" LOCATION="$REGION"
+export AGENT_REGISTRY_ENDPOINT="https://agentregistry.googleapis.com/v1alpha/projects/$PROJECT_ID/locations/$REGION"
 for package in agents/hello_agent mcp-servers/sample-tool; do
   (cd "$package" && uv sync --frozen --python 3.12 --no-install-project && .venv/bin/python -m pytest -q tests)
 done
@@ -47,7 +49,13 @@ agents/hello_agent/.venv/bin/python scripts/smoke_local.py
 
 The loopback test exercises real HTTP requests between the two Python packages with simulated discovery and identity. The deployment tests below check the managed path. The container recipe copies application files with the runtime user's ownership. This prevents restrictive source permissions from breaking startup for a non-root process.
 
-With Docker available, run `bash scripts/check-image.sh` after staging your changes. It builds the indexed agent in isolation and imports its entry point with networking disabled. The original root-owned image failed to read the application package at startup. This check reproduces that boundary without requiring cloud credentials.
+With Docker available, run `bash scripts/check-image.sh` after staging your changes. It builds the indexed agent in isolation and imports its entry point with networking disabled, then checks the trust bundle and hostname verification with a temporary test authority. The original root-owned image failed to read the application package at startup. This check reproduces that boundary without requiring cloud credentials.
+
+#### Fixing an empty response stream
+
+The first request reached the runtime but yielded no events. The runtime logs showed certificate verification failed while discovering the service. The gateway needs to inspect the outbound connection, and this image did not yet trust its issuer.
+
+The [deployment script](scripts/deploy-agent.sh) now retrieves the selected gateway's public certificate authorities from its authenticated Cloud API. [The staging helper](scripts/gateway_trust.py) validates each certificate and writes separate files into a temporary build directory. The image installs them in the system trust bundle and points Python, Requests and gRPC to that bundle. Hostname checks stay enabled. The temporary build includes only the committed agent directory and those public roots. Repeat the build after a root change. Never commit a live certificate or a private key.
 
 ### 4. Turn on IAP authorization
 

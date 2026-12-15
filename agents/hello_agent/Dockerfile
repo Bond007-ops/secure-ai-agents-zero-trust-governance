@@ -1,4 +1,5 @@
 # Copyright 2026 Google LLC
+# Modified for non-root execution and managed gateway trust.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -17,6 +18,13 @@ WORKDIR /app
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Install only the public CA certificates from the verified gateway.
+COPY gateway-trust/ /usr/local/share/ca-certificates/agent-gateway/
+RUN test -s /usr/local/share/ca-certificates/agent-gateway/gateway-0.crt && update-ca-certificates
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+ENV GRPC_DEFAULT_SSL_ROOTS_FILE_PATH=/etc/ssl/certs/ca-certificates.crt
 
 RUN adduser --disabled-password --gecos "" myuser && \
     chown -R myuser:myuser /app
