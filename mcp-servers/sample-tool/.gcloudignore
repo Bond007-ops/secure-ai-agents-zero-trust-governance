@@ -1,0 +1,11 @@
+.git/
+.venv/
+.env*
+tests/
+__pycache__/
+*.log
+*.key
+*.pem
+*.tfstate*
+deployment_metadata.json
+.pytest_cache/
