@@ -48,3 +48,9 @@ agents/hello_agent/.venv/bin/python scripts/smoke_local.py
 The loopback test exercises real HTTP requests between the two Python packages with simulated discovery and identity. The deployment tests below check the managed path. The container recipe copies application files with the runtime user's ownership. This prevents restrictive source permissions from breaking startup for a non-root process.
 
 With Docker available, run `bash scripts/check-image.sh` after staging your changes. It builds the indexed agent in isolation and imports its entry point with networking disabled. The original root-owned image failed to read the application package at startup. This check reproduces that boundary without requiring cloud credentials.
+
+### 4. Turn on IAP authorization
+
+Run `bash scripts/04-access.sh`. The script reads the runtime's effective principal and checks it against the project number, region and engine. It looks up the MCP server resource behind the service name, grants the workload `roles/iap.egressor` at that destination and preserves other bindings, conditions and the policy version. The two Cloud Run invoker grants and the service-account-scoped token creator grant are read back separately. Terraform removes dry-run mode only after the access checks succeed.
+
+The registry-level grants for Google APIs and the destination-level grant for the tool are separate checks. Keep them distinct when [troubleshooting Agent Gateway](https://docs.cloud.google.com/gemini/platform/troubleshooting/troubleshoot-agent-gateway). A direct grant verifies this access path. Proving that other principals are denied would require separate evidence.
