@@ -74,3 +74,9 @@ Run `bash scripts/06-content.sh`. The new policy uses the `CONTENT_AUTHZ` profil
 The public Terraform root consolidates these settings, omits a general cluster administrator grant and treats partial inspection failures strictly. It plans all three stages without depending on a downloaded state file.
 
 The gateway reports the service account it uses for callouts. In this run its project number differed from the deployment project. The portable configuration uses the gateway's reported identity for the three callout roles. A check also reads the four inspection rules, their corresponding transformations and the effective platform floor from the Google APIs.
+
+### 7. Verify the filters
+
+Use `bash scripts/07-safety.sh` with the bundled synthetic controls. A harmless conflicting instruction should produce an explicit content intervention. A generic HTTP 403 is insufficient because IAP can also deny a request. The record test requires the information-type label, a successful tool result and absence of the synthetic plaintext value. The script prints only the verdicts. No real employee records are needed.
+
+The first neutral test asking for a greeting produced no match. The positive control uses Google's [published short conflict example](https://docs.cloud.google.com/apigee/docs/api-platform/tutorials/using-model-armor-policies) with the deterministic geography tool. The exercise required no access to private data. Review [Model Armor operation logs](https://docs.cloud.google.com/model-armor/overview) for the filter verdict alongside the response.
