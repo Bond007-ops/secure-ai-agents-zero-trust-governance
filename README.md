@@ -17,3 +17,7 @@ bash scripts/01-prepare.sh
 ```
 
 The environment file is local. Project number and organization are discovered at execution time. The deployment uses Google Agents CLI 0.6.1 for compatibility with the example runtime.
+
+### 2. Build the network
+
+Run `bash scripts/02-network.sh`. Terraform creates a custom VPC, one regional subnet and two Private Service Connect attachments. The managed egress gateway uses the services attachment. The script checks both connection preferences and registers the platform hostnames the workload relies on. The identity extension starts in dry-run mode. The phase script rejects destructive plans, skipped stages and downgrades.
