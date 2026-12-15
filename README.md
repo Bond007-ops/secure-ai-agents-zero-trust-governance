@@ -21,3 +21,30 @@ The environment file is local. Project number and organization are discovered at
 ### 2. Build the network
 
 Run `bash scripts/02-network.sh`. Terraform creates a custom VPC, one regional subnet and two Private Service Connect attachments. The managed egress gateway uses the services attachment. The script checks both connection preferences and registers the platform hostnames the workload relies on. The identity extension starts in dry-run mode. The phase script rejects destructive plans, skipped stages and downgrades.
+
+### 3. Publish and register the workloads
+
+Run `bash scripts/deploy-tool.sh` and then `bash scripts/deploy-agent.sh`. The first command deploys the example to Cloud Run and registers a JSON-RPC MCP interface with [three typed capabilities](config/tools.json). The second deploys a federated workload and attaches the regional gateway. The runtime registers an HTTP JSON endpoint with no separate agent card.
+
+[The registry client](scripts/registry.py) preserves the package descriptor when present, waits for the operation and compares the live gateway settings and service schemas to the intended values. The two runtime compatibility flags apply to this isolated gateway example. Review the authentication model before using those settings elsewhere.
+
+The sample Cloud Run origin permits unauthenticated requests as part of this exercise. The gateway controls requests from the attached workload. This arrangement does not establish that every client must use the gateway. A production deployment would also need independently verified origin access restrictions.
+
+The agent selects tools using a deterministic ADK implementation. Its output includes a model label supplied by configuration. The label alone is insufficient evidence of a Gemini inference call.
+
+Consult the Google Cloud guides for [MCP registration](https://docs.cloud.google.com/agent-registry/register-mcp-servers) and [agent registration](https://docs.cloud.google.com/agent-registry/register-agents).
+
+#### Test both packages before deployment
+
+```bash
+# Start in the repository root with Python 3.12, uv and the environment loaded.
+for package in agents/hello_agent mcp-servers/sample-tool; do
+  (cd "$package" && uv sync --frozen --python 3.12 --no-install-project && .venv/bin/python -m pytest -q tests)
+done
+python3 -m unittest discover -s tests -v
+agents/hello_agent/.venv/bin/python scripts/smoke_local.py
+```
+
+The loopback test exercises real HTTP requests between the two Python packages with simulated discovery and identity. The deployment tests below check the managed path. The container recipe copies application files with the runtime user's ownership. This prevents restrictive source permissions from breaking startup for a non-root process.
+
+With Docker available, run `bash scripts/check-image.sh` after staging your changes. It builds the indexed agent in isolation and imports its entry point with networking disabled. The original root-owned image failed to read the application package at startup. This check reproduces that boundary without requiring cloud credentials.
