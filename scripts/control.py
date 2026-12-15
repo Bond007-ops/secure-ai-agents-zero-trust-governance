@@ -31,7 +31,10 @@ class Cloud:
         self.armor = f"https://modelarmor.{self.region}.rep.googleapis.com/v1alpha/"
         self.network = "https://networkservices.googleapis.com/v1beta1/"
         self.security = "https://networksecurity.googleapis.com/v1beta1/"
-        self.allowed = (self.runtime, self.registry, self.iap, self.armor, self.network, self.security)
+        self.floor = "https://modelarmor.googleapis.com/v1/"
+        self.dlp = "https://dlp.googleapis.com/v2/"
+        self.allowed = (self.runtime, self.registry, self.iap, self.armor, self.network, self.security,
+                        self.floor, self.dlp)
         self.token = cli("auth", "print-access-token")
 
     def request(self, url, body=None, method="GET", missing_ok=False, stream=False):

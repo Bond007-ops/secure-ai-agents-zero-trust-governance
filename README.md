@@ -66,3 +66,11 @@ The registry-level grants for Google APIs and the destination-level grant for th
 ### 5. Verify a normal request
 
 Run `bash scripts/05-ingress.sh`. The probe sends a signed streaming query to Agent Runtime. It requires a structured capital result and looks for an HTTP 200 POST on the correct Cloud Run service after the start of the request. This is a time-window correlation in an isolated project. Use distributed trace IDs to correlate requests under concurrent load.
+
+### 6. Add inline content inspection
+
+Run `bash scripts/06-content.sh`. The new policy uses the `CONTENT_AUTHZ` profile and references separate Model Armor templates for requests and responses. Both templates use the same Sensitive Data Protection inspector and replace detected values with their information-type labels. The four types are US Social Security numbers, payment card numbers, phone numbers and email addresses. The configuration also adds a project-level Vertex AI floor setting. Review its scope before applying it.
+
+The public Terraform root consolidates these settings, omits a general cluster administrator grant and treats partial inspection failures strictly. It plans all three stages without depending on a downloaded state file.
+
+The gateway reports the service account it uses for callouts. In this run its project number differed from the deployment project. The portable configuration uses the gateway's reported identity for the three callout roles. A check also reads the four inspection rules, their corresponding transformations and the effective platform floor from the Google APIs.

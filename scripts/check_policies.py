@@ -1,12 +1,21 @@
 """Check live policy targets and templates before generating evidence."""
 import argparse
 import json
+import time
 from control import Cloud
+from data_policy import check_data
 
 
 def policy(c, suffix, extension, expected):
     path = c.parent + "/authzPolicies/gateway-egress-" + suffix + "-policy"
-    item = c.request(c.security + path)
+    # The list API can show a newly reserved name before a target exists.
+    for attempt in range(13):
+        item = c.request(c.security + path)
+        if item.get("action") or item.get("policyProfile") or item.get("target", {}).get("resources"):
+            break
+        if attempt == 12:
+            raise TimeoutError("Gateway policy has no target yet. Check the cloud operation.")
+        time.sleep(10)
     targets = item.get("target", {}).get("resources", [])
     refs = item.get("customProvider", {}).get("authzExtension", {}).get("resources", [])
     if (item.get("policyProfile") != expected or item.get("action") != "CUSTOM"
@@ -25,7 +34,7 @@ def check(c, stage):
     print("Verified the IAP extension and enforced request policy.")
     if stage == "content":
         safety = policy(c, "ma", "gateway-egress-ma-authz", "CONTENT_AUTHZ")
-        if safety["service"] != f"modelarmor.{c.region}.rep.googleapis.com":
+        if safety.get("failOpen") or safety["service"] != f"modelarmor.{c.region}.rep.googleapis.com":
             raise RuntimeError("Unexpected Model Armor host")
         settings = json.loads(safety["metadata"]["model_armor_settings"])[0]
         for direction in ("request", "response"):
@@ -41,6 +50,7 @@ def check(c, stage):
                     and config["deidentifyTemplate"].endswith("/deidentifyTemplates/agw-ssn-redaction-template")):
                 raise RuntimeError("Wrong Sensitive Data Protection templates")
             print("Verified", direction, "filter and inspection/redaction references.")
+        check_data(c)
 
 
 if __name__ == "__main__":
