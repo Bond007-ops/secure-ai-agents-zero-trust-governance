@@ -62,3 +62,7 @@ The [deployment script](scripts/deploy-agent.sh) now retrieves the selected gate
 Run `bash scripts/04-access.sh`. The script reads the runtime's effective principal and checks it against the project number, region and engine. It looks up the MCP server resource behind the service name, grants the workload `roles/iap.egressor` at that destination and preserves other bindings, conditions and the policy version. The two Cloud Run invoker grants and the service-account-scoped token creator grant are read back separately. Terraform removes dry-run mode only after the access checks succeed.
 
 The registry-level grants for Google APIs and the destination-level grant for the tool are separate checks. Keep them distinct when [troubleshooting Agent Gateway](https://docs.cloud.google.com/gemini/platform/troubleshooting/troubleshoot-agent-gateway). A direct grant verifies this access path. Proving that other principals are denied would require separate evidence.
+
+### 5. Verify a normal request
+
+Run `bash scripts/05-ingress.sh`. The probe sends a signed streaming query to Agent Runtime. It requires a structured capital result and looks for an HTTP 200 POST on the correct Cloud Run service after the start of the request. This is a time-window correlation in an isolated project. Use distributed trace IDs to correlate requests under concurrent load.
