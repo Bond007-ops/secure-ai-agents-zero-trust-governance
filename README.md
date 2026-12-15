@@ -38,7 +38,7 @@ flowchart TD
 | Live request | A signed streaming request returned a structured capital of Paris. Cloud Logging recorded an HTTP 200 POST to the MCP service during that request window. |
 | Inline inspection | The content policy pointed to the regional Model Armor extension. Both templates referenced the correct inspection and replacement rules. Four data types and the Vertex AI inspect-and-block floor were verified through the APIs. |
 | Safety controls | The positive control produced a Model Armor match and an explicit HTTP 403 content intervention. The synthetic record returned the field label `[US_SOCIAL_SECURITY_NUMBER]` and omitted the original identifier. |
-| Tests | 44 agent tests, 18 tool tests, 27 deployment and verification tests and three local HTTP requests passed. The local HTTP requests used simulated discovery and identity. |
+| Tests | 44 agent tests, 18 tool tests, 28 deployment and verification tests and three local HTTP requests passed. The local HTTP requests used simulated discovery and identity. |
 | Assessment | All six checkpoints passed for 100/100 in the temporary environment. |
 
 The live deployment used the training environment's modular Terraform, with a broad Kubernetes administration grant omitted. This repository provides a smaller Terraform implementation, with stricter handling of partial inspection failures. Its format and schema passed Terraform checks. From empty state, the base, access and content plans proposed 14, 14 and 28 additions respectively and no deletions. These are separate plans from empty state. Applying this exact public root in another project remains untested.
@@ -125,6 +125,8 @@ The gateway reports the service account it uses for callouts. In this run its pr
 Use `bash scripts/07-safety.sh` with the bundled synthetic controls. A harmless conflicting instruction should produce an explicit content intervention. A generic HTTP 403 is insufficient because IAP can also deny a request. The record test requires the information-type label, a successful tool result and absence of the synthetic plaintext value. The script prints only the verdicts. No real employee records are needed.
 
 The first neutral test asking for a greeting produced no match. The positive control uses Google's [published short conflict example](https://docs.cloud.google.com/apigee/docs/api-platform/tutorials/using-model-armor-policies) with the deterministic geography tool. The exercise required no access to private data. Review [Model Armor operation logs](https://docs.cloud.google.com/model-armor/overview) for the filter verdict alongside the response.
+
+For independent evidence, run `python3 scripts/verify_verdicts.py` with the same environment after the logs arrive. The [two Cloud Logging filters](scripts/verify_verdicts.py) require successful operations and a positive finding for the specific detector on the request template. They print timestamps only. A 30-minute window works for this isolated project. In a shared environment, add request correlation before attributing a log entry to one invocation.
 
 ### 8. Retire the demonstration
 

@@ -21,3 +21,16 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(redacted("sanitized_record " + tag + " " + sample, sample))
         self.assertFalse(redacted("sanitized_record " + tag + " 000000000", sample))
         self.assertTrue(redacted("sanitized_record " + tag, sample))
+
+    def test_log_filters_select_successful_request_matches(self):
+        from verify_verdicts import expressions
+        queries = dict(expressions("us-central1"))
+        self.assertEqual(len(queries), 2)
+        self.assertIn("piAndJailbreakFilterResult", queries["instruction screening"])
+        self.assertIn("deidentifyResult", queries["de-identification"])
+        for q in queries.values():
+            self.assertIn('resource.labels.location="us-central1"', q)
+            self.assertIn('resource.labels.template_id="agw-request-template"', q)
+            self.assertIn('operationType="SANITIZE_USER_PROMPT"', q)
+            self.assertIn('executionState="EXECUTION_SUCCESS"', q)
+            self.assertIn('matchState="MATCH_FOUND"', q)
