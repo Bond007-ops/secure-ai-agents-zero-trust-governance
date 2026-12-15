@@ -1,10 +1,55 @@
 # Zero-trust governance for AI agents
 
-This project routes an ADK workload through a Google Cloud Agent Gateway to a small MCP service. It combines identity-based egress control with content inspection and data de-identification.
+Can this workload reach the tool? Can its message cross the boundary? A regional Google Cloud Agent Gateway answers both questions for a Gemini Enterprise agent workflow. An ADK workload discovers a Cloud Run MCP service through Agent Registry. IAP checks the workload identity. Model Armor applies content policy and Sensitive Data Protection replaces sensitive values with their type labels.
 
-## 1. Prepare an isolated project
+```mermaid
+flowchart TD
+  C[Authenticated client] -->|streamQuery| A[ADK on Agent Runtime]
+  A -->|Discover the service| R[Agent Registry]
+  A -->|Governed egress| G[Regional Agent Gateway]
+  G --> I{IAP workload authorization}
+  I -->|Denied| D[Access denial]
+  I -->|Allowed| M{Model Armor}
+  M -->|Block| B[Content intervention]
+  M -->|Inspect and redact| P[Sensitive Data Protection]
+  P --> T[Cloud Run MCP tool]
+  T -->|Screen response| G
+  G -->|Return the result| A
+```
 
-Use a dedicated, billing-enabled Google Cloud development project in an organization with Agent Gateway availability. This workflow changes IAM, enables APIs, deploys billable infrastructure and uses a project-level Model Armor setting. Use an empty project with the required administrative permissions. The sample handles synthetic data only.
+## Engineering decisions
+
+| Concern | Design choice | Evidence to inspect |
+|---|---|---|
+| Identity drift | Compare the live principal with the selected organization, project and runtime before granting access. | [Principal validation](scripts/control.py) |
+| Registry mismatch | Match tool names and required arguments to the actual server functions. | [Contract test](tests/test_registry.py) |
+| Accidental policy removal | Preserve conditional grants and the policy etag when adding one destination role. | [Read, merge and verify](scripts/access.py) |
+| Misleading success | Require a structured answer and a new Cloud Run POST. Separate authorization failures from explicit screening decisions. | [Normal path](scripts/ingress.py) and [safety path](scripts/safety.py) |
+| Data handling | Keep headers and request bodies out of application logs. Run synthetic inputs only. | [Runtime tests](agents/hello_agent/tests/test_main.py) |
+
+## What was verified
+
+| Evidence | Result from the isolated project |
+|---|---|
+| Network and registry | The initial deployment created 19 resources. Both Private Service Connect attachments accepted automatic connections. All 50 platform endpoints registered. |
+| Workload | The deployed agent retained its federated identity after the gateway update. The Cloud Run service routed 100% of traffic to its latest ready revision. Both live service interfaces matched their registrations. |
+| IAP | All three expected grants existed on the regional registry. The MCP destination had the individual workload binding. The request policy referenced the gateway, and the IAP extension had left dry-run mode. |
+| Container | The same Dockerfile built on Cloud Shell and in the managed build. An offline container test verified the non-root entry point, the actual gateway CA in the TLS context and hostname checking. The same checks passed with a disposable test CA using the public script. |
+| Live request | A signed streaming request returned a structured capital of Paris. Cloud Logging recorded an HTTP 200 POST to the MCP service during that request window. |
+| Inline inspection | The content policy pointed to the regional Model Armor extension. Both templates referenced the correct inspection and replacement rules. Four data types and the Vertex AI inspect-and-block floor were verified through the APIs. |
+| Safety controls | The positive control produced a Model Armor match and an explicit HTTP 403 content intervention. The synthetic record returned the field label `[US_SOCIAL_SECURITY_NUMBER]` and omitted the original identifier. |
+| Tests | 44 agent tests, 18 tool tests, 27 deployment and verification tests and three local HTTP requests passed. The local HTTP requests used simulated discovery and identity. |
+| Assessment | All six checkpoints passed for 100/100 in the temporary environment. |
+
+The live deployment used the training environment's modular Terraform, with a broad Kubernetes administration grant omitted. This repository provides a smaller Terraform implementation, with stricter handling of partial inspection failures. Its format and schema passed Terraform checks. From empty state, the base, access and content plans proposed 14, 14 and 28 additions respectively and no deletions. These are separate plans from empty state. Applying this exact public root in another project remains untested.
+
+Review the [agent deployment guide](https://docs.cloud.google.com/gemini/platform/scale/runtime/agent-gateway-runtime-deploy) for managed gateway prerequisites. The workloads here run in an isolated training project. The repository contains no standing demo endpoint.
+
+## Reproduce the deployment
+
+### 1. Prepare an isolated project
+
+Use a dedicated, billing-enabled Google Cloud development project in an organization with Agent Gateway availability. This workflow changes IAM, enables APIs, deploys billable infrastructure and uses a project-level Model Armor setting. Use an empty project with the required administrative permissions. Use synthetic data only. Managed inspection logs can contain request and response material. Restrict access and retention before using this pattern elsewhere.
 
 Use Google Cloud Shell with Python 3.12, Google Cloud CLI with beta commands, Terraform and jq. Use [HashiCorp’s installation instructions](https://developer.hashicorp.com/terraform/install) if Terraform is missing. Authenticate both the CLI and Terraform with the same development identity.
 
@@ -80,3 +125,9 @@ The gateway reports the service account it uses for callouts. In this run its pr
 Use `bash scripts/07-safety.sh` with the bundled synthetic controls. A harmless conflicting instruction should produce an explicit content intervention. A generic HTTP 403 is insufficient because IAP can also deny a request. The record test requires the information-type label, a successful tool result and absence of the synthetic plaintext value. The script prints only the verdicts. No real employee records are needed.
 
 The first neutral test asking for a greeting produced no match. The positive control uses Google's [published short conflict example](https://docs.cloud.google.com/apigee/docs/api-platform/tutorials/using-model-armor-policies) with the deterministic geography tool. The exercise required no access to private data. Review [Model Armor operation logs](https://docs.cloud.google.com/model-armor/overview) for the filter verdict alongside the response.
+
+### 8. Retire the demonstration
+
+Review the results first. Run `bash scripts/08-retire.sh` for a read-only inventory. In the dedicated demonstration project, `bash scripts/08-retire.sh --execute` removes the matching reasoning engine, its two gateway policies and the gateway. The script stops on unexpected resources or a paginated inventory. Use `--verify-empty` to repeat the absence check independently.
+
+This scoped cleanup releases the regional gateway. The Cloud Run service, registry entries, images, networking, IAM and project-level content settings can persist. Retire the entire disposable project through your normal cloud lifecycle process to stop residual billing and remove those resources.
